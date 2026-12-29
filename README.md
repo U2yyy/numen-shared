@@ -1,6 +1,12 @@
+<div align="center">
+
+<img src="fabric-common/src/main/resources/assets/numen_shared/icon.png" alt="Numen Shared" width="128">
+
 # Numen Shared
 
-[English](README_EN.md) · 1.0.0-beta.1 · Fabric 1.20.1 / 1.21.1 · Numen 0.1.8-beta · MIT
+[English](README_EN.md) · **简体中文** · 1.0.0-beta.1 · Fabric 1.20.1 / 1.21.1 · Numen 0.1.8-beta · MIT
+
+</div>
 
 **房主按 `R`，在伴侣资料页把「共享模式」切到「全队文字」或「全队共享（含 3D 语音）」，好友就能在公屏和她说话。** 单人世界和开放局域网默认使用 [Numen（言出法随）](https://github.com/Dwinovo/minecraft-numen) 原生伴侣。无客户端的独立服务端自动使用[无头模式](#独立服务端无头模式)。
 

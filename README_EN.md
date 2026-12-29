@@ -1,6 +1,12 @@
+<div align="center">
+
+<img src="fabric-common/src/main/resources/assets/numen_shared/icon.png" alt="Numen Shared" width="128">
+
 # Numen Shared
 
-[中文](README.md) · 1.0.0-beta.1 · Fabric 1.20.1 / 1.21.1 · Numen 0.1.8-beta · MIT
+[中文](README.md) · **English** · 1.0.0-beta.1 · Fabric 1.20.1 / 1.21.1 · Numen 0.1.8-beta · MIT
+
+</div>
 
 **Press `R`, open your companion’s profile and switch Share Mode to Party Text or Party Shared (+ 3D Voice).** Friends can now talk to your [Numen](https://github.com/Dwinovo/minecraft-numen) companion in public chat. Single-player and LAN worlds use your native companion automatically. Dedicated servers use [headless mode](#dedicated-server-headless-mode).
 

@@ -19,7 +19,6 @@ import io.github.u2yyy.numenshared.core.InputCoalescer.Source;
 import io.github.u2yyy.numenshared.core.PartyPrompts;
 import io.github.u2yyy.numenshared.core.SentenceSplitter;
 import io.github.u2yyy.numenshared.core.SerialTtsEngine.Priority;
-import io.github.u2yyy.numenshared.core.SerialTtsEngine.State;
 import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -259,7 +258,7 @@ final class NativePartyHost implements AutoCloseable, SharedNetworking.Host {
                 () -> System.nanoTime() / 1_000_000);
         private final Map<UUID, OwnerHurtWatch> watches = new HashMap<>();
         private ShareMode mode = ShareMode.OFF;
-        private SharedNetworking.Speaker playback;
+        private final SharedNetworking.Speaker playback;
         private long revision;
         private boolean urgentReplyPending;
         private boolean nudgePending;
@@ -271,8 +270,10 @@ final class NativePartyHost implements AutoCloseable, SharedNetworking.Host {
             name = npc.getGameProfile().getName();
             ownerEntityId = EntityLabel.shown(ownerUuid, "");
             address = Pattern.compile("(?iu)^@?" + Pattern.quote(name) + "[\\p{P}\\p{Z}\\s]+");
-            client.ensureAttached(id, this::onTurnStarted, input::onTurnEnded, this::onAssistantReply,
-                    () -> stop(false), this::onOwnerQuery);
+            playback = network.new Speaker(id, name, DEFAULTS.voice().tts(),
+                    sentence -> client.synthesize(id, sentence), Optional.of(client));
+            client.ensureAttached(id, this::onTurnStarted, this::onTurnEnded, this::onModelDelta, this::onAssistantReply,
+                    this::resetSeat, this::onOwnerQuery);
         }
 
         private void resetConversation() {
@@ -293,28 +294,36 @@ final class NativePartyHost implements AutoCloseable, SharedNetworking.Host {
 
         private void onTurnStarted() {
             input.onTurnStarted();
+            playback.tts.beginTurn();
+            if (muted || !voiceTarget(this)) playback.tts.discardTurn();
             // A timer itself starts a turn. Keep its doubled delay if the model just passes.
             if (!nudgePending) nudge.reset();
             nudgePending = false;
+        }
+
+        private void onTurnEnded() {
+            playback.tts.endTurn();
+            urgentReplyPending = false;
+            input.onTurnEnded();
+        }
+
+        private void resetSeat() {
+            stop(false);
+            playback.tts.endTurn();
         }
 
         void setMode(ShareMode next) {
             if (mode == next) return;
             input.clearPending();
             revision = ++routeGeneration;
+            stopPlayback();
             mode = next;
             client.manageVoice(id, mode == ShareMode.PARTY_VOICE);
-            if (mode == ShareMode.PARTY_VOICE) {
-                playback = network.new Speaker(id, name, DEFAULTS.voice().tts(),
-                        sentence -> client.synthesize(id, sentence), Optional.of(client));
-            } else {
-                stopPlayback();
-                playback = null;
-            }
         }
 
         void stopPlayback() {
-            if (playback != null) playback.tts.stop();
+            if (mode == ShareMode.PARTY_VOICE) playback.tts.stop();
+            else playback.tts.discardTurn();
         }
 
         void stop(boolean abort) {
@@ -324,7 +333,7 @@ final class NativePartyHost implements AutoCloseable, SharedNetworking.Host {
         }
 
         void tick() {
-            if (playback != null && client.attached(id)) playback.tick();
+            if (voiceTarget(this)) playback.tick();
             var sameDimTeammates = new ArrayList<ServerPlayer>();
             var watchedTeammates = new ArrayList<ServerPlayer>();
             int realPlayers = 0;
@@ -383,28 +392,42 @@ final class NativePartyHost implements AutoCloseable, SharedNetworking.Host {
             numen.emit(npc, "teammate_hurt", attrs, body, urgent);
         }
 
+        private Priority replyPriority() {
+            return urgentReplyPending ? Priority.URGENT : Priority.NORMAL;
+        }
+
+        private void onModelDelta(String delta) {
+            if (!muted && voiceTarget(this) && playback.tts.appendDelta(delta, replyPriority())) {
+                urgentReplyPending = false;
+            }
+        }
+
         private void onAssistantReply(String raw) {
             // Numen omits AssistantMessage for a silent PASS, but a real reply or tool starts fresh.
             nudge.reset();
             // A profile edit can arrive between the last slot scan and this queued reply.
             ShareMode current = ShareMode.of(npc);
-            if (current == ShareMode.OFF) return;
-            String text = SentenceSplitter.clean(raw, name);
-            if (text.isEmpty()) return;
-            int count = Math.min(DEFAULTS.companion().maxChatReplyChars(), text.codePointCount(0, text.length()));
-            String line = text.substring(0, text.offsetByCodePoints(0, count));
-            for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-                if (!player.getUUID().equals(ownerUuid)) network.reply(player, id, name, line);
+            if (current != ShareMode.OFF) {
+                String text = SentenceSplitter.clean(raw, name);
+                if (!text.isEmpty()) {
+                    int count = Math.min(DEFAULTS.companion().maxChatReplyChars(), text.codePointCount(0, text.length()));
+                    String line = text.substring(0, text.offsetByCodePoints(0, count));
+                    for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                        if (!player.getUUID().equals(ownerUuid)) network.reply(player, id, name, line);
+                    }
+                }
             }
-            Priority priority = urgentReplyPending ? Priority.URGENT : Priority.NORMAL;
-            urgentReplyPending = false;
-            if (current == ShareMode.PARTY_VOICE && !muted && playback != null) playback.tts.say(text, priority);
+            if (!muted && voiceTarget(this)) {
+                if (playback.tts.finishTurn(raw, replyPriority())) urgentReplyPending = false;
+            } else {
+                playback.tts.endTurn();
+            }
         }
 
         CompanionInfo diagnostics() {
             return new CompanionInfo(name, mode == ShareMode.PARTY_VOICE, client.attached(id), client.voiceBound(id),
-                    input.state(), input.pendingCount(), playback == null ? State.SILENT : playback.tts.state(),
-                    playback == null ? "" : playback.tts.problem());
+                    input.state(), input.pendingCount(), playback.tts.state(),
+                    mode == ShareMode.PARTY_VOICE ? playback.tts.problem() : "");
         }
     }
 }

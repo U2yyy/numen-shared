@@ -58,24 +58,29 @@ public final class NumenBrainBridge {
 
     private final UUID owner;
     private final UUID companion;
-    private final Consumer<String> output;
+    private final Consumer<String> delta, reply, question;
     private final Runnable onTurnStarted;
     private final Runnable onTurnEnded;
+    private final Runnable seatReset;
     private final SeatPipe pipe;
     private final ClientBrains brains;
     private final Database database;
     private CompletableFuture<Integer> clearing;
     private RuntimeException seatFailure;
+    private int seatGeneration;
     private boolean closed;
 
     public NumenBrainBridge(MinecraftServer server, UUID owner, UUID companion, Path root, Config.Companion config,
-                            SharedLlmMind mind, Runnable onTurnStarted, Runnable onTurnEnded, Consumer<String> output,
-                            Runnable hostChanged) {
+                            SharedLlmMind mind, Runnable onTurnStarted, Runnable onTurnEnded,
+                            Consumer<String> delta, Consumer<String> reply, Consumer<String> question, Runnable seatReset) {
         this.owner = owner;
         this.companion = companion;
-        this.output = output;
+        this.delta = delta;
+        this.reply = reply;
+        this.question = question;
         this.onTurnStarted = onTurnStarted;
         this.onTurnEnded = onTurnEnded;
+        this.seatReset = seatReset;
         Io io = Io.direct(error -> { throw error; });
         var libraries = ClientMachine.libraries(new Home(root, io), Switches.inMemory());
         var skills = libraries.library(Mount.SKILLS.kind()).active().stream().map(Library.Entry::id).toList();
@@ -96,7 +101,8 @@ public final class NumenBrainBridge {
             });
             brains.onBrainChanged((id, host) -> {
                 if (closed) return;
-                hostChanged.run();
+                int generation = ++seatGeneration;
+                seatReset.run();
                 if (host == null) return;
                 // ClientBrains now owns the host, even if persisting its bindings fails.
                 host.mount(Mount.SKILLS, skills);
@@ -105,15 +111,22 @@ public final class NumenBrainBridge {
                 host.questions().onAsked(asking -> {
                     if (!closed && brains.get(id) == host) announce(asking);
                 });
-                host.subscribe(event -> {
-                    if (!closed && brains.get(id) == host) event(event);
-                });
+                host.subscribe(event -> forward(server, generation, event));
             });
             clearing = discardQueries(database, companion);
             initialized = true;
         } finally {
             if (!initialized) disconnect();
         }
+    }
+
+    private void forward(MinecraftServer server, int generation, LoopEvent event) {
+        Runnable delivery = () -> runSeatTask(() -> {
+            if (generation == seatGeneration) event(event);
+        });
+        // LoopHost already marshals model callbacks to the server. Preserve their ordering with tick events.
+        if (server.isSameThread()) delivery.run();
+        else server.execute(delivery);
     }
 
     // hear() submits a database write before the event reaches the host's inbox. Use the same
@@ -140,9 +153,13 @@ public final class NumenBrainBridge {
     private void event(LoopEvent event) {
         if (event instanceof LoopEvent.TurnStarted) onTurnStarted.run();
         else if (event instanceof LoopEvent.RunEnded) onTurnEnded.run();
-        else if (event instanceof LoopEvent.AssistantMessage message) output.accept(message.turn().content());
-        else if (event instanceof LoopEvent.TurnFailed failure) LOG.error("Numen turn failed: {}", failure.cause().code());
-        else if (event instanceof LoopEvent.HoldChanged hold && hold.hold() == Hold.BLOCKED) {
+        else if (event instanceof LoopEvent.Halted) seatReset.run();
+        else if (event instanceof LoopEvent.ModelDelta part && !part.content().isEmpty()) delta.accept(part.content());
+        else if (event instanceof LoopEvent.AssistantMessage message) reply.accept(message.turn().content());
+        else if (event instanceof LoopEvent.TurnFailed failure) {
+            onTurnEnded.run();
+            LOG.error("Numen turn failed: {}", failure.cause().code());
+        } else if (event instanceof LoopEvent.HoldChanged hold && hold.hold() == Hold.BLOCKED) {
             LOG.error("Shared model blocked: {}", hold.cause().code());
             onTurnEnded.run();
         }
@@ -209,7 +226,7 @@ public final class NumenBrainBridge {
     private void announce(Asking asking) {
         var step = asking.current();
         String choices = step.options().stream().map(Questions.Option::label).collect(Collectors.joining(" / "));
-        output.accept(step.question() + (choices.isEmpty() ? "" : "（" + choices + "）"));
+        question.accept(step.question() + (choices.isEmpty() ? "" : "（" + choices + "）"));
     }
 
     /** Stops the seat synchronously. The returned future completes after the last queue write. */

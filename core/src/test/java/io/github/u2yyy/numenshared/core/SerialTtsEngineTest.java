@@ -42,6 +42,51 @@ class SerialTtsEngineTest {
         assertEquals(SerialTtsEngine.State.SILENT, engine.state());
     }
 
+    @Test void streamingUrgencyPreemptsOnceAndToolTurnsRetainEarlierClips() {
+        engine.say("旧语音。", NORMAL);
+        engine.beginTurn();
+        assertFalse(engine.appendDelta("注意", URGENT));
+        assertEquals(0, stops);
+        assertTrue(engine.appendDelta("危险！", URGENT));
+        assertTrue(requests.get("旧语音。").isCancelled());
+        assertEquals(List.of("旧语音。", "注意危险！"), List.copyOf(requests.keySet()));
+        assertTrue(engine.appendDelta("快后退！还来得及", URGENT));
+        assertTrue(engine.finishTurn("注意危险！快后退！还来得及", URGENT));
+
+        engine.beginTurn();
+        assertTrue(engine.appendDelta("处理好了。", NORMAL));
+        assertFalse(engine.finishTurn("处理好了。", NORMAL));
+        engine.endTurn();
+        assertEquals(4, engine.pending());
+        assertEquals(1, stops);
+
+        requests.get("快后退！").complete(new byte[]{2, 0});
+        tick();
+        assertTrue(played.isEmpty());
+        requests.get("注意危险！").complete(new byte[]{1, 0});
+        tick();
+        requests.get("处理好了。").complete(new byte[]{4, 0});
+        requests.get("还来得及").complete(new byte[]{3, 0});
+        tick();
+        assertEquals(List.of(1, 2, 3, 4), played);
+    }
+
+    @Test void stopDiscardsInFlightSpeechWhileRunEndOnlyDropsItsUnfinishedTail() {
+        engine.beginTurn();
+        assertTrue(engine.appendDelta("收到。未完成", NORMAL));
+        engine.endTurn();
+        assertEquals(1, engine.pending());
+        engine.beginTurn();
+        assertTrue(engine.appendDelta("先等等。剩下的", NORMAL));
+        engine.stop();
+        assertTrue(requests.get("收到。").isCancelled());
+        assertTrue(requests.get("先等等。").isCancelled());
+        assertFalse(engine.appendDelta("先不说了。", NORMAL));
+        assertFalse(engine.finishTurn("先等等。剩下的先不说了。", NORMAL));
+        assertEquals(0, engine.pending());
+        assertTrue(engine.finishTurn("新的外接回复。", NORMAL));
+    }
+
     @Test void rejectsNinthAndLaterEvenAcrossCalls() {
         engine.say("1。2。3。4。5。6。7。", NORMAL);
         engine.say("8。9。10。", NORMAL);

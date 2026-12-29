@@ -4,7 +4,7 @@
 
 # Numen Shared
 
-[English](README_EN.md) · **简体中文** · 1.0.0-beta.1 · Fabric 1.20.1 / 1.21.1 · Numen 0.1.8-beta · MIT
+[English](README_EN.md) · **简体中文** · 1.0.0-beta.2 · Fabric 1.20.1 / 1.21.1 · Numen 0.1.8-beta · MIT
 
 </div>
 

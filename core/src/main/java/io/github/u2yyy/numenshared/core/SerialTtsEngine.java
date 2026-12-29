@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -18,6 +19,7 @@ import static io.github.u2yyy.numenshared.core.SharedProtocol.*;
 public final class SerialTtsEngine {
     public enum State { SILENT, SYNTHESIZING }
     public enum Priority { NORMAL, URGENT }
+    private enum Turn { IDLE, COLLECTING, DISCARDED }
     public static final int PREFETCH = 2;
     static final Duration TIMEOUT = Duration.ofSeconds(30);
 
@@ -32,11 +34,14 @@ public final class SerialTtsEngine {
     private final Deque<Segment> queue = new ArrayDeque<>();
     private final String name;
     private final int limit;
+    private final StreamingSentenceBuffer stream;
     private final Function<String, CompletableFuture<byte[]>> synth;
     private final Runnable stopped;
     private final Duration timeout;
     private int generation;
     private String problem = "";
+    private Turn turn = Turn.IDLE;
+    private boolean submitted;
 
     public SerialTtsEngine(String name, Config.Tts tts, Function<String, CompletableFuture<byte[]>> synth,
                            Runnable stopped) {
@@ -47,6 +52,8 @@ public final class SerialTtsEngine {
                     Runnable stopped, Duration timeout) {
         this.name = name;
         this.limit = tts.maxCharsPerSegment();
+        this.stream = new StreamingSentenceBuffer(limit);
+        stream.beginTurn(name);
         this.synth = synth;
         this.stopped = stopped;
         this.timeout = timeout;
@@ -58,17 +65,57 @@ public final class SerialTtsEngine {
     public int pending() { return queue.size(); }
 
     public void say(String raw, Priority priority) {
-        var parts = SentenceSplitter.split(raw, name, limit);
-        if (parts.isEmpty()) return;
-        if (priority == Priority.URGENT) stop();
+        enqueue(SentenceSplitter.split(raw, name, limit), priority);
+    }
+
+    public void beginTurn() {
+        stream.reset();
+        submitted = false;
+        turn = Turn.COLLECTING;
+    }
+
+    public boolean appendDelta(String content, Priority priority) {
+        if (turn != Turn.COLLECTING) return false;
+        var parts = stream.append(content);
+        if (!enqueue(parts, submitted ? Priority.NORMAL : priority)) return false;
+        submitted = true;
+        return true;
+    }
+
+    public boolean finishTurn(String raw, Priority priority) {
+        boolean accepted = turn != Turn.DISCARDED
+                && enqueue(stream.finish(raw), submitted ? Priority.NORMAL : priority);
+        endTurn();
+        return accepted;
+    }
+
+    public void endTurn() {
+        stream.reset();
+        submitted = false;
+        turn = Turn.IDLE;
+    }
+
+    public void discardTurn() {
+        if (turn != Turn.COLLECTING) return;
+        stream.reset();
+        submitted = false;
+        turn = Turn.DISCARDED;
+    }
+
+    private boolean enqueue(List<String> parts, Priority priority) {
+        if (parts.isEmpty()) return false;
+        if (priority == Priority.URGENT) clearQueue();
+        boolean accepted = false;
         for (String text : parts) {
             if (queue.size() == MAX_SENTENCES) {
                 problem = "合成队列已满，已丢弃超出 8 句的语音";
                 break;
             }
             queue.addLast(new Segment(text));
+            accepted = true;
         }
         prefetch();
+        return accepted;
     }
 
     private void prefetch() {
@@ -112,6 +159,11 @@ public final class SerialTtsEngine {
     }
 
     public void stop() {
+        discardTurn();
+        clearQueue();
+    }
+
+    private void clearQueue() {
         generation++;
         for (Segment segment : queue) {
             if (segment.source != null) segment.source.cancel(true);

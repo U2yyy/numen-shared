@@ -6,8 +6,8 @@ import java.util.function.Consumer;
 
 /** Integrated-world services supplied by the client entrypoint. */
 public interface HostServices extends AutoCloseable {
-    void ensureAttached(UUID id, Runnable started, Runnable ended, Consumer<String> reply,
-                        Runnable hostChanged, Consumer<String> ownerQuery);
+    void ensureAttached(UUID id, Runnable started, Runnable ended, Consumer<String> delta, Consumer<String> reply,
+                        Runnable seatReset, Consumer<String> ownerQuery);
     void detach(UUID id);
     boolean attached(UUID id);
     boolean acceptsInput(UUID id);

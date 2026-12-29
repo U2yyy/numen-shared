@@ -44,8 +44,8 @@ public final class NativeClientBridge implements HostServices {
     private volatile boolean sttConfigured;
 
     private static final class Watch {
-        final Runnable started, ended, hostChanged;
-        final Consumer<String> reply;
+        final Runnable started, ended, seatReset;
+        final Consumer<String> delta, reply;
         final Consumer<String> ownerQuery;
         LoopHost host; // client thread only
         volatile boolean acceptsInput, completelyIdle, backgroundWork, attached, voiceBound, managed;
@@ -53,12 +53,13 @@ public final class NativeClientBridge implements HostServices {
         int readyGeneration; // server thread only
         boolean stopping; // server thread only
 
-        Watch(Runnable started, Runnable ended, Consumer<String> reply, Runnable hostChanged,
+        Watch(Runnable started, Runnable ended, Consumer<String> delta, Consumer<String> reply, Runnable seatReset,
               Consumer<String> ownerQuery) {
             this.started = started;
             this.ended = ended;
+            this.delta = delta;
             this.reply = reply;
-            this.hostChanged = hostChanged;
+            this.seatReset = seatReset;
             this.ownerQuery = ownerQuery;
         }
 
@@ -78,9 +79,9 @@ public final class NativeClientBridge implements HostServices {
         });
     }
 
-    public void ensureAttached(UUID id, Runnable started, Runnable ended, Consumer<String> reply,
-                               Runnable hostChanged, Consumer<String> ownerQuery) {
-        watches.put(id, new Watch(started, ended, reply, hostChanged, ownerQuery));
+    public void ensureAttached(UUID id, Runnable started, Runnable ended, Consumer<String> delta, Consumer<String> reply,
+                               Runnable seatReset, Consumer<String> ownerQuery) {
+        watches.put(id, new Watch(started, ended, delta, reply, seatReset, ownerQuery));
     }
 
     public void detach(UUID id) { watches.remove(id); }
@@ -105,7 +106,7 @@ public final class NativeClientBridge implements HostServices {
                 // Do not publish a usable replacement until the server has dropped the old batch.
                 server.execute(() -> {
                     if (watches.get(id) != watch || watch.generation != generation) return;
-                    watch.hostChanged.run();
+                    watch.seatReset.run();
                     watch.readyGeneration = generation;
                 });
                 if (host != null && subscribed.put(host, Boolean.TRUE) == null) {
@@ -160,7 +161,11 @@ public final class NativeClientBridge implements HostServices {
         } else if (event instanceof LoopEvent.AssistantMessage message) {
             String raw = message.turn().content();
             forward(id, watch, () -> watch.reply.accept(raw));
-        } else if (event instanceof LoopEvent.RunEnded || event instanceof LoopEvent.Halted
+        } else if (event instanceof LoopEvent.ModelDelta delta && !delta.content().isEmpty()) {
+            forward(id, watch, () -> watch.delta.accept(delta.content()));
+        } else if (event instanceof LoopEvent.Halted) {
+            forward(id, watch, watch.seatReset);
+        } else if (event instanceof LoopEvent.RunEnded || event instanceof LoopEvent.TurnFailed
                 || event instanceof LoopEvent.HoldChanged change && change.hold() == Hold.BLOCKED) {
             forward(id, watch, watch.ended);
         }

@@ -204,7 +204,8 @@ final class Party implements AutoCloseable, SharedNetworking.Host {
                     : new OpenAiTtsClient(tts, volume)::synthesize, Optional.empty());
         }
         brain = new NumenBrainBridge(server, owner, companionId, dir.resolve("numen"), settings, mind,
-                input::onTurnStarted, this::onTurnEnded, this::say, this::interrupted);
+                this::onTurnStarted, this::onTurnEnded, this::onModelDelta, this::onAssistantReply,
+                this::sayQuestion, this::resetSeat);
         idle = 0;
         nudges.reset();
     }
@@ -223,9 +224,22 @@ final class Party implements AutoCloseable, SharedNetworking.Host {
         offline = "初始化失败（" + stage + "，" + reason + "，请查看服务端日志）";
     }
 
+    private void onTurnStarted() {
+        input.onTurnStarted();
+        if (voice == null) return;
+        voice.tts.beginTurn();
+        if (!playbackEnabled()) voice.tts.discardTurn();
+    }
+
     private void onTurnEnded() {
+        if (voice != null) voice.tts.endTurn();
         urgentReplyPending = false;
         input.onTurnEnded();
+    }
+
+    private void resetSeat() {
+        interrupted();
+        if (voice != null) voice.tts.endTurn();
     }
 
     void interrupted() {
@@ -454,17 +468,40 @@ final class Party implements AutoCloseable, SharedNetworking.Host {
         NumenEvents.emit(npc, EventTypes.OWNER_HURT, attrs, body, urgent);
     }
 
-    private void say(String raw) {
+    private Priority replyPriority() {
+        return urgentReplyPending ? Priority.URGENT : Priority.NORMAL;
+    }
+
+    private void onModelDelta(String delta) {
+        if (playbackEnabled() && voice.tts.appendDelta(delta, replyPriority())) urgentReplyPending = false;
+    }
+
+    private void onAssistantReply(String raw) {
+        broadcastReply(raw);
+        if (playbackEnabled()) {
+            if (voice.tts.finishTurn(raw, replyPriority())) urgentReplyPending = false;
+        } else if (voice != null) {
+            voice.tts.endTurn();
+        }
+    }
+
+    private void sayQuestion(String raw) {
+        String text = broadcastReply(raw);
+        if (!text.isEmpty() && playbackEnabled()) {
+            voice.tts.say(text, replyPriority());
+            urgentReplyPending = false;
+        }
+    }
+
+    private String broadcastReply(String raw) {
         String text = SentenceSplitter.clean(raw, settings.name());
-        if (text.isEmpty()) return;
-        Priority priority = urgentReplyPending ? Priority.URGENT : Priority.NORMAL;
-        urgentReplyPending = false;
+        if (text.isEmpty()) return text;
         int count = Math.min(settings.maxChatReplyChars(), text.codePointCount(0, text.length()));
         String line = text.substring(0, text.offsetByCodePoints(0, count));
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             network.reply(player, companionId, settings.name(), line);
         }
-        if (playbackEnabled()) voice.tts.say(text, priority);
+        return text;
     }
 
     String status() {

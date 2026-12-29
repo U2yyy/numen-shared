@@ -1,0 +1,16 @@
+{
+  "numen_shared.option.share_mode": "共享模式",
+  "numen_shared.option.share_mode.off": "关闭",
+  "numen_shared.option.share_mode.party_text": "全队文字",
+  "numen_shared.option.share_mode.party_voice": "全队共享（含 3D 语音）",
+  "key.categories.numen_shared": "Numen 共享",
+  "key.numen_shared.push_to_talk": "按住与共享同伴说话",
+  "numen_shared.voice.shared": "共享语音",
+  "numen_shared.voice.host": "房主请使用 Numen 原生语音键 [%s]",
+  "numen_shared.voice.unavailable": "共享语音尚未连接，请检查服务端扩展和协议版本",
+  "numen_shared.voice.disabled": "服务端未开启共享语音输入，或你没有权限",
+  "numen_shared.voice.busy": "麦克风或语音识别忙，请稍候再试",
+  "numen_shared.voice.silent": "未采集到声音，请检查麦克风权限和静音设置",
+  "numen_shared.voice.decode_failed": "这句语音解码失败，可在聊天栏查看文字。",
+  "numen_shared.voice.failed": "麦克风采集失败，请检查输入设备"
+}

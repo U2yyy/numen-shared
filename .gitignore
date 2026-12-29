@@ -1,0 +1,14 @@
+.gradle/
+**/build/
+**/run/
+**/config/numen_shared/
+.idea/
+*.iml
+.DS_Store
+.env
+.env.*
+!.env.example
+**/logs/
+**/crash-reports/
+*.hprof
+hs_err_pid*

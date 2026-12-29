@@ -1,0 +1,16 @@
+{
+  "numen_shared.option.share_mode": "Share Mode",
+  "numen_shared.option.share_mode.off": "Off",
+  "numen_shared.option.share_mode.party_text": "Party Text",
+  "numen_shared.option.share_mode.party_voice": "Party Shared (+ 3D Voice)",
+  "key.categories.numen_shared": "Numen Shared",
+  "key.numen_shared.push_to_talk": "Push to talk to shared companions",
+  "numen_shared.voice.shared": "Shared voice",
+  "numen_shared.voice.host": "Host: use the Numen voice key [%s]",
+  "numen_shared.voice.unavailable": "Shared voice is unavailable. Check the server mod and protocol version.",
+  "numen_shared.voice.disabled": "Shared voice input is disabled or you do not have permission.",
+  "numen_shared.voice.busy": "Microphone or transcription busy. Try again shortly.",
+  "numen_shared.voice.silent": "No sound detected. Check microphone permissions and mute settings.",
+  "numen_shared.voice.decode_failed": "Could not decode this sentence. Text is still available in chat.",
+  "numen_shared.voice.failed": "Microphone capture failed. Check your input device."
+}

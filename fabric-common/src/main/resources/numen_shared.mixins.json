@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "io.github.u2yyy.numenshared.client.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "client": ["TurnPresenterMixin"]
+}

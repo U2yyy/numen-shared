@@ -1,0 +1,6 @@
+plugins { id 'net.fabricmc.fabric-loom-remap' version '1.14.10' }
+
+dependencies {
+    modImplementation "net.fabricmc.fabric-api:fabric-api:0.92.6+1.20.1"
+    modCompileOnly "com.dwinovo.numen:numen-api-fabric-1.20.1:0.1.8-beta"
+}

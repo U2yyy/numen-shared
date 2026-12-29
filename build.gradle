@@ -1,0 +1,81 @@
+allprojects {
+    group = 'io.github.u2yyy'
+    version = '1.0.0-beta.1'
+    repositories { mavenCentral() }
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+    }
+}
+
+subprojects { mod ->
+    if (!mod.name.startsWith('fabric-')) return
+    mod.pluginManager.withPlugin('net.fabricmc.fabric-loom-remap') {
+        def mc = mod.name.substring('fabric-'.length())
+        def jdk = mc == '1.20.1' ? 17 : 21
+        mod.java.toolchain.languageVersion = JavaLanguageVersion.of(jdk)
+        mod.tasks.withType(JavaCompile).configureEach { options.release = jdk }
+        mod.base.archivesName = "numen-shared-fabric-${mc}"
+        mod.sourceSets.main.java.srcDir(rootProject.file('fabric-common/src/main/java'))
+        mod.sourceSets.main.resources.srcDir(rootProject.file('fabric-common/src/main/resources'))
+        mod.repositories {
+            maven {
+                url = 'https://raw.githubusercontent.com/Dwinovo/numen-maven/main'
+                content { includeGroup 'com.dwinovo.numen' }
+            }
+        }
+        mod.evaluationDependsOn(':core')
+        mod.dependencies {
+            minecraft "com.mojang:minecraft:${mc}"
+            mappings mod.loom.officialMojangMappings()
+            modImplementation 'net.fabricmc:fabric-loader:0.18.1'
+            implementation project(':core')
+        }
+        mod.processResources {
+            inputs.property 'version', mod.version
+            filesMatching('fabric.mod.json') { expand(version: mod.version) }
+        }
+        mod.jar {
+            from project(':core').sourceSets.main.output
+            from rootProject.file('LICENSE')
+            destinationDirectory = mod.layout.buildDirectory.dir('devlibs')
+        }
+        def remapped = mod.tasks.named('remapJar') {
+            destinationDirectory = mod.layout.buildDirectory.dir('libs')
+        }
+        def archive = remapped.flatMap { it.archiveFile }
+        def verifyJar = mod.tasks.register('verifyModJar') {
+            dependsOn remapped
+            inputs.file(archive)
+            doLast {
+                def file = archive.get().asFile
+                def jars = file.parentFile.listFiles().findAll { it.name.endsWith('.jar') }
+                if (jars.size() != 1) throw new GradleException("Expected one mod jar in ${file.parentFile}")
+                new java.util.jar.JarFile(file).withCloseable { jar ->
+                    int coreClasses = 0
+                    int modClasses = 0
+                    jar.entries().each { entry ->
+                        def path = entry.name
+                        if (path.endsWith('.jar') || path.startsWith('com/dwinovo/numen/') ||
+                                path.startsWith('de/maxhenkel/')) {
+                            throw new GradleException("Unexpected dependency in mod: ${path}")
+                        }
+                        if (!path.endsWith('.class')) return
+                        boolean coreClass = path.startsWith('io/github/u2yyy/numenshared/core/')
+                        if (coreClass) coreClasses++ else modClasses++
+                        new DataInputStream(jar.getInputStream(entry)).withCloseable { data ->
+                            data.readInt()
+                            data.readUnsignedShort()
+                            int major = data.readUnsignedShort()
+                            if (major != (coreClass ? 61 : jdk + 44)) {
+                                throw new GradleException("${path}: unexpected class version ${major}")
+                            }
+                        }
+                    }
+                    if (!coreClasses || !modClasses) throw new GradleException("Incomplete mod jar: ${file}")
+                    logger.lifecycle("${file.name} verified: ${coreClasses} core, ${modClasses} Fabric classes")
+                }
+            }
+        }
+        mod.tasks.named('check') { dependsOn verifyJar }
+    }
+}

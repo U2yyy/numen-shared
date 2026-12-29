@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "numen_shared",
+  "version": "${version}",
+  "name": "Numen Shared",
+  "description": "Share your Numen companion with friends over LAN or dedicated servers, with positional voice over Minecraft TCP.",
+  "authors": ["U2y"],
+  "contact": {
+    "homepage": "https://github.com/U2yyy/numen-shared",
+    "sources": "https://github.com/U2yyy/numen-shared",
+    "issues": "https://github.com/U2yyy/numen-shared/issues"
+  },
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["io.github.u2yyy.numenshared.NumenShared"],
+    "client": ["io.github.u2yyy.numenshared.client.SharedVoiceClient"]
+  },
+  "mixins": ["numen_shared.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.18.1",
+    "fabric-api": "*",
+    "minecraft": "1.21.1",
+    "java": ">=21",
+    "numen": "0.1.8-beta"
+  }
+}

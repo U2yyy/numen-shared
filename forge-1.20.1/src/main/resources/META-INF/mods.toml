@@ -1,0 +1,31 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+
+[[mods]]
+modId="numen_shared"
+version="${version}"
+displayName="Numen Shared"
+logoFile="assets/numen_shared/icon.png"
+description='''Share one Numen AI companion with friends over LAN or dedicated servers, with 3D voice over vanilla Minecraft TCP.'''
+
+[[dependencies.numen_shared]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.numen_shared]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.21)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.numen_shared]]
+modId="numen"
+mandatory=true
+versionRange="[0.1.8-beta,)"
+ordering="AFTER"
+side="BOTH"

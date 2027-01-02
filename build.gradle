@@ -1,81 +1,114 @@
 allprojects {
     group = 'io.github.u2yyy'
-    version = '1.0.0-beta.2'
+    version = '1.0.0-beta.3'
     repositories { mavenCentral() }
     tasks.withType(JavaCompile).configureEach {
         options.encoding = 'UTF-8'
     }
 }
 
+def configureMod = { mod, int jdk, String metadata ->
+    mod.java.toolchain.languageVersion = JavaLanguageVersion.of(jdk)
+    mod.tasks.withType(JavaCompile).configureEach { options.release = jdk }
+    mod.base.archivesName = "numen-shared-${mod.name}"
+    mod.sourceSets.main.java.srcDir(rootProject.file('fabric-common/src/main/java'))
+    mod.sourceSets.main.resources.srcDir(rootProject.file('fabric-common/src/main/resources'))
+    mod.repositories {
+        maven {
+            url = 'https://raw.githubusercontent.com/Dwinovo/numen-maven/main'
+            content { includeGroup 'com.dwinovo.numen' }
+        }
+    }
+    mod.evaluationDependsOn(':core')
+    mod.dependencies { implementation project(':core') }
+    mod.processResources {
+        inputs.property 'version', mod.version
+        filesMatching(metadata) { expand(version: mod.version) }
+    }
+    mod.jar {
+        from project(':core').sourceSets.main.output
+        from rootProject.file('LICENSE')
+    }
+}
+
+def verifyMod = { mod, archiveTask, int jdk, String metadata ->
+    def archive = archiveTask.flatMap { it.archiveFile }
+    def verifyJar = mod.tasks.register('verifyModJar') {
+        dependsOn archiveTask
+        inputs.file(archive)
+        doLast {
+            def file = archive.get().asFile
+            def jars = file.parentFile.listFiles().findAll { it.name.endsWith('.jar') }
+            if (jars.size() != 1) throw new GradleException("Expected one mod jar in ${file.parentFile}")
+            new java.util.jar.JarFile(file).withCloseable { jar ->
+                for (String path : [metadata, 'LICENSE', 'numen_shared.mixins.json',
+                                    'assets/numen_shared/sounds.json', 'assets/numen_shared/icon.png']) {
+                    if (jar.getJarEntry(path) == null) throw new GradleException("${file.name}: missing ${path}")
+                }
+                if (mod.name == 'forge-1.20.1') {
+                    if (jar.getJarEntry('pack.mcmeta') == null) {
+                        throw new GradleException("${file.name}: missing pack.mcmeta")
+                    }
+                    if (jar.manifest?.mainAttributes?.getValue('MixinConfigs') != 'numen_shared.mixins.json') {
+                        throw new GradleException("${file.name}: missing MixinConfigs: numen_shared.mixins.json")
+                    }
+                }
+
+                int coreClasses = 0
+                int modClasses = 0
+                jar.entries().each { entry ->
+                    def path = entry.name
+                    if (path.endsWith('.jar') || path.startsWith('com/dwinovo/numen/') ||
+                            path.startsWith('de/maxhenkel/')) {
+                        throw new GradleException("Unexpected dependency in mod: ${path}")
+                    }
+                    if (!path.endsWith('.class')) return
+                    boolean coreClass = path.startsWith('io/github/u2yyy/numenshared/core/')
+                    if (coreClass) coreClasses++ else modClasses++
+                    new DataInputStream(jar.getInputStream(entry)).withCloseable { data ->
+                        data.readInt()
+                        data.readUnsignedShort()
+                        int major = data.readUnsignedShort()
+                        if (major != (coreClass ? 61 : jdk + 44)) {
+                            throw new GradleException("${path}: unexpected class version ${major}")
+                        }
+                    }
+                }
+                if (!coreClasses || !modClasses) throw new GradleException("Incomplete mod jar: ${file}")
+                logger.lifecycle("${file.name} verified: ${coreClasses} core, ${modClasses} mod classes")
+            }
+        }
+    }
+    mod.tasks.named('check') { dependsOn verifyJar }
+}
+
 subprojects { mod ->
-    if (!mod.name.startsWith('fabric-')) return
     mod.pluginManager.withPlugin('net.fabricmc.fabric-loom-remap') {
         def mc = mod.name.substring('fabric-'.length())
         def jdk = mc == '1.20.1' ? 17 : 21
-        mod.java.toolchain.languageVersion = JavaLanguageVersion.of(jdk)
-        mod.tasks.withType(JavaCompile).configureEach { options.release = jdk }
-        mod.base.archivesName = "numen-shared-fabric-${mc}"
-        mod.sourceSets.main.java.srcDir(rootProject.file('fabric-common/src/main/java'))
-        mod.sourceSets.main.resources.srcDir(rootProject.file('fabric-common/src/main/resources'))
-        mod.repositories {
-            maven {
-                url = 'https://raw.githubusercontent.com/Dwinovo/numen-maven/main'
-                content { includeGroup 'com.dwinovo.numen' }
-            }
-        }
-        mod.evaluationDependsOn(':core')
+        configureMod(mod, jdk, 'fabric.mod.json')
+        mod.sourceSets.main.java.srcDir(rootProject.file('fabric-1.20.1/src/fabric/java'))
         mod.dependencies {
             minecraft "com.mojang:minecraft:${mc}"
             mappings mod.loom.officialMojangMappings()
             modImplementation 'net.fabricmc:fabric-loader:0.18.1'
-            implementation project(':core')
         }
-        mod.processResources {
-            inputs.property 'version', mod.version
-            filesMatching('fabric.mod.json') { expand(version: mod.version) }
-        }
-        mod.jar {
-            from project(':core').sourceSets.main.output
-            from rootProject.file('LICENSE')
-            destinationDirectory = mod.layout.buildDirectory.dir('devlibs')
-        }
+        mod.jar { destinationDirectory = mod.layout.buildDirectory.dir('devlibs') }
         def remapped = mod.tasks.named('remapJar') {
             destinationDirectory = mod.layout.buildDirectory.dir('libs')
         }
-        def archive = remapped.flatMap { it.archiveFile }
-        def verifyJar = mod.tasks.register('verifyModJar') {
-            dependsOn remapped
-            inputs.file(archive)
-            doLast {
-                def file = archive.get().asFile
-                def jars = file.parentFile.listFiles().findAll { it.name.endsWith('.jar') }
-                if (jars.size() != 1) throw new GradleException("Expected one mod jar in ${file.parentFile}")
-                new java.util.jar.JarFile(file).withCloseable { jar ->
-                    int coreClasses = 0
-                    int modClasses = 0
-                    jar.entries().each { entry ->
-                        def path = entry.name
-                        if (path.endsWith('.jar') || path.startsWith('com/dwinovo/numen/') ||
-                                path.startsWith('de/maxhenkel/')) {
-                            throw new GradleException("Unexpected dependency in mod: ${path}")
-                        }
-                        if (!path.endsWith('.class')) return
-                        boolean coreClass = path.startsWith('io/github/u2yyy/numenshared/core/')
-                        if (coreClass) coreClasses++ else modClasses++
-                        new DataInputStream(jar.getInputStream(entry)).withCloseable { data ->
-                            data.readInt()
-                            data.readUnsignedShort()
-                            int major = data.readUnsignedShort()
-                            if (major != (coreClass ? 61 : jdk + 44)) {
-                                throw new GradleException("${path}: unexpected class version ${major}")
-                            }
-                        }
-                    }
-                    if (!coreClasses || !modClasses) throw new GradleException("Incomplete mod jar: ${file}")
-                    logger.lifecycle("${file.name} verified: ${coreClasses} core, ${modClasses} Fabric classes")
-                }
-            }
+        verifyMod(mod, remapped, jdk, 'fabric.mod.json')
+    }
+    mod.pluginManager.withPlugin('net.neoforged.moddev.legacyforge') {
+        configureMod(mod, 17, 'META-INF/mods.toml')
+        mod.jar { manifest.attributes('MixinConfigs': 'numen_shared.mixins.json') }
+        // LegacyForge creates reobfJar when legacyForge.version is set in the subproject.
+        mod.afterEvaluate {
+            verifyMod(mod, mod.tasks.named('reobfJar'), 17, 'META-INF/mods.toml')
         }
-        mod.tasks.named('check') { dependsOn verifyJar }
+    }
+    mod.pluginManager.withPlugin('net.neoforged.moddev') {
+        configureMod(mod, 21, 'META-INF/neoforge.mods.toml')
+        verifyMod(mod, mod.tasks.named('jar'), 21, 'META-INF/neoforge.mods.toml')
     }
 }

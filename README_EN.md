@@ -4,7 +4,7 @@
 
 # Numen Shared
 
-[中文](README.md) · **English** · 1.0.0-beta.2 · Fabric 1.20.1 / 1.21.1 · Numen 0.1.8-beta · MIT
+[中文](README.md) · **English** · 1.0.0-beta.3 · Fabric / Forge 1.20.1 · Fabric / NeoForge 1.21.1 · Numen 0.1.8-beta · MIT
 
 </div>
 
@@ -31,13 +31,17 @@ The host’s model, keys, skin, persona, reasoning stream and voice settings sta
 
 ## Installation
 
-1. Install Fabric Loader `>=0.18.1`, matching Fabric API and Numen `0.1.8-beta` on both sides. Use Java 17 for Minecraft 1.20.1 and Java 21 for 1.21.1.
+1. Install the matching loader and Numen `0.1.8-beta` on both sides:
+   - **Fabric 1.20.1 / 1.21.1**: Fabric Loader `>=0.18.1` + matching Fabric API;
+   - **Forge 1.20.1**: Forge `>=47` (Java 17);
+   - **NeoForge 1.21.1**: NeoForge `>=21.1` (Java 21).
+   Use Java 17 for Minecraft 1.20.1 and Java 21 for 1.21.1.
 2. Put the matching Numen Shared jar in the host’s or dedicated server’s `mods/` directory and restart. Friends who want voice install the same extension. They need no API keys.
 3. Voice uses the existing Minecraft TCP connection. No separate voice mod or UDP tunnel is required. With FRP, forward only the game’s TCP port. A protocol mismatch switches the connection to public text chat.
 
 ### Modpack compatibility
 
-Use the Fabric 1.20.1 build with Homestead 1.20.1. On dedicated servers, Numen Shared waits until the first server tick to summon the companion to avoid a crash during Xaero's Minimap initialization. With Sound Physics Remastered, if speech sounds muffled through walls, compare it at close range in the same dimension with a clear line of sight, then check the client's sound occlusion settings.
+Use the Fabric 1.20.1 build with Homestead 1.20.1, the Forge 1.20.1 build with Forge 1.20.1 modpacks, and the NeoForge 1.21.1 build with NeoForge 1.21.1. On dedicated servers, Numen Shared waits until the first server tick to summon the companion to avoid a crash during Xaero's Minimap initialization. With Sound Physics Remastered, if speech sounds muffled through walls, compare it at close range in the same dimension with a clear line of sight, then check the client's sound occlusion settings.
 
 ## Dedicated server headless mode
 
@@ -88,7 +92,7 @@ Everyone can run `/numen shared status`. The remaining commands require Numen ad
 Launch Gradle with JDK 21 and install JDK 17. Set `JAVA_HOME`, `JDK17_HOME` and `JDK21_HOME` as needed.
 
 ```sh
-./gradlew clean :core:test :fabric-1.20.1:build :fabric-1.21.1:build
+./gradlew clean :core:test :fabric-1.20.1:check :fabric-1.21.1:check :forge-1.20.1:check :neoforge-1.21.1:check
 ```
 
-Core targets Java 17. HTTP tests require a JDK loopback server and no API keys. Both Fabric builds share `fabric-common`, Mojang mappings and Loom 1.14.10. Numen 0.1.8-beta is a compile-only dependency. The build verifies class versions and dependency exclusions. Each `fabric-<game version>/build/libs/` contains a single remapped jar including core. The bridge relies on internal Numen seat APIs. Retest summoning, tool runs and interruption after upgrading Numen.
+Core targets Java 17. HTTP tests require a JDK loopback server and no API keys. All four loader modules share `fabric-common` (Loom 1.14.10 for Fabric, ModDev LegacyForge 2.0.141 with SRG reobfuscation for Forge 1.20.1, ModDev 2.0.141 for NeoForge 1.21.1). Numen 0.1.8-beta is a compile-only dependency. The build verifies class versions, `pack.mcmeta`, `MixinConfigs` and dependency exclusions. Each `<loader>-<game version>/build/libs/` contains a single release jar including core. The bridge relies on internal Numen seat APIs. Retest summoning, tool runs and interruption after upgrading Numen.

@@ -9,8 +9,8 @@ import net.minecraft.server.network.ServerGamePacketListenerImpl;
 
 import java.util.function.BiConsumer;
 
-public final class FabricNetwork {
-    private FabricNetwork() {}
+public final class ServerNetwork {
+    private ServerNetwork() {}
 
     static void register(BiConsumer<ServerGamePacketListenerImpl, Packet> receive) {
         for (Channel channel : Channel.values()) {
@@ -27,6 +27,10 @@ public final class FabricNetwork {
         FriendlyByteBuf buf = PacketByteBufs.create();
         packet.write(buf);
         return buf;
+    }
+
+    static boolean canSend(ServerGamePacketListenerImpl handler, Channel channel) {
+        return ServerPlayNetworking.canSend(handler, channel.id);
     }
 
     static void send(ServerGamePacketListenerImpl handler, Packet packet) {

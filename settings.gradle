@@ -6,4 +6,4 @@ pluginManagement {
     }
 }
 rootProject.name = 'numen-shared'
-include 'core', 'fabric-1.20.1', 'fabric-1.21.1'
+include 'core', 'fabric-1.20.1', 'fabric-1.21.1', 'forge-1.20.1', 'neoforge-1.21.1'

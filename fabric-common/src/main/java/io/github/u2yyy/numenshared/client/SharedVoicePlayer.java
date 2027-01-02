@@ -116,7 +116,7 @@ final class SharedVoicePlayer {
                 TalkHint.flash(I18n.get("numen_shared.voice.decode_failed"), 3000);
                 return;
             }
-            var sound = new SharedEntityVoiceSound(id, audio, sentence.volume);
+            var sound = ClientPlatform.createVoiceSound(id, audio, sentence.volume);
             if (sound.isStopped()) return;
             sounds.play(sound);
             if (sounds.isActive(sound)) {

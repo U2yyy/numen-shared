@@ -1,0 +1,12 @@
+plugins { id 'net.neoforged.moddev' version '2.0.141' }
+
+neoForge {
+    version = '21.1.233'
+    mods {
+        numen_shared { sourceSet sourceSets.main }
+    }
+}
+
+dependencies {
+    compileOnly 'com.dwinovo.numen:numen-api-neoforge-1.21.1:0.1.8-beta'
+}

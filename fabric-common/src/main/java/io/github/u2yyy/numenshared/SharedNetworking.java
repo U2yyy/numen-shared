@@ -8,8 +8,6 @@ import io.github.u2yyy.numenshared.core.Config;
 import io.github.u2yyy.numenshared.core.SerialTtsEngine;
 import io.github.u2yyy.numenshared.core.VoiceUplinkManager;
 import io.github.u2yyy.numenshared.core.VoiceUplinkManager.Result;
-import net.fabricmc.fabric.api.networking.v1.S2CPlayChannelEvents;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
@@ -82,25 +80,23 @@ final class SharedNetworking implements AutoCloseable {
         }
     }
 
-    void register() {
-        FabricNetwork.register(this::receive);
-        S2CPlayChannelEvents.REGISTER.register((handler, sender, server, ids) -> {
-            Peer peer = peers.get(handler.getPlayer().getUUID());
-            if (peer != null && peer.handler == handler && !peer.mismatch) peer.advertise();
-        });
-        S2CPlayChannelEvents.UNREGISTER.register((handler, sender, server, ids) -> {
-            Peer peer = peers.get(handler.getPlayer().getUUID());
-            if (peer == null || peer.handler != handler) return;
-            if (ids.contains(Channel.HELLO_S2C.id) || ids.contains(Channel.TRANSCRIPT.id) || ids.contains(Channel.REPLY.id)) {
-                peer.cancel(DISABLED);
-                peer.downlink.disconnect();
-                peer.hello = null;
-                peer.capabilities = null;
-                peer.session = uplink.connect(peer.id);
-            } else {
-                peer.advertise();
-            }
-        });
+    void channelsRegistered(ServerGamePacketListenerImpl handler) {
+        Peer peer = peers.get(handler.getPlayer().getUUID());
+        if (peer != null && peer.handler == handler && !peer.mismatch) peer.advertise();
+    }
+
+    void channelsUnregistered(ServerGamePacketListenerImpl handler, boolean lostRequiredChannel) {
+        Peer peer = peers.get(handler.getPlayer().getUUID());
+        if (peer == null || peer.handler != handler) return;
+        if (lostRequiredChannel) {
+            peer.cancel(DISABLED);
+            peer.downlink.disconnect();
+            peer.hello = null;
+            peer.capabilities = null;
+            peer.session = uplink.connect(peer.id);
+        } else {
+            peer.advertise();
+        }
     }
 
     void join(ServerGamePacketListenerImpl handler) {
@@ -146,7 +142,7 @@ final class SharedNetworking implements AutoCloseable {
         }
     }
 
-    private void receive(ServerGamePacketListenerImpl handler, Packet packet) {
+    void receive(ServerGamePacketListenerImpl handler, Packet packet) {
         Peer peer = peers.get(handler.getPlayer().getUUID());
         if (peer == null || peer.handler != handler || peer.hello == null || peer.mismatch
                 || !handler.isAcceptingMessages()) return;
@@ -172,8 +168,8 @@ final class SharedNetworking implements AutoCloseable {
         if (!NativePartyHost.realPlayer(player)) return;
         Peer peer = peers.get(player.getUUID());
         if (peer != null && peer.handler == player.connection && peer.capabilities != null
-                && ServerPlayNetworking.canSend(player, Channel.REPLY.id)) {
-            FabricNetwork.send(peer.handler, new CompanionReplyS2C(companion, name, bounded(text)));
+                && ServerNetwork.canSend(peer.handler, Channel.REPLY)) {
+            ServerNetwork.send(peer.handler, new CompanionReplyS2C(companion, name, bounded(text)));
         } else {
             player.sendSystemMessage(Component.literal("<" + name + "> " + text));
         }
@@ -214,7 +210,7 @@ final class SharedNetworking implements AutoCloseable {
         }
 
         boolean allowed() {
-            return host != null && ServerPlayNetworking.canSend(handler, Channel.TRANSCRIPT.id)
+            return host != null && ServerNetwork.canSend(handler, Channel.TRANSCRIPT)
                     && host.allowsVoice(handler.getPlayer());
         }
 
@@ -236,36 +232,36 @@ final class SharedNetworking implements AutoCloseable {
         void sendBlock(Clip clip, int index) {
             if (index == 0) {
                 // Provider gain was applied once during WAV conversion, including for local playback.
-                FabricNetwork.send(handler, new AudioStartS2C(clip.id(), clip.generation(), clip.seq(),
+                ServerNetwork.send(handler, new AudioStartS2C(clip.id(), clip.generation(), clip.seq(),
                         SAMPLE_RATE, clip.samples(), 1.0f));
             }
-            FabricNetwork.send(handler, new AudioChunkS2C(clip.id(), clip.generation(), clip.seq(),
+            ServerNetwork.send(handler, new AudioChunkS2C(clip.id(), clip.generation(), clip.seq(),
                     index, clip.block(index)));
             if (index + 1 == clip.blockCount()) {
-                FabricNetwork.send(handler, new AudioEndS2C(clip.id(), clip.generation(), clip.seq()));
+                ServerNetwork.send(handler, new AudioEndS2C(clip.id(), clip.generation(), clip.seq()));
             }
         }
 
         void sendStop(UUID companion, int generation) {
             if (capabilities != null && capabilities.canPlay() && handler.isAcceptingMessages()
-                    && remote() && ServerPlayNetworking.canSend(handler, Channel.AUDIO_STOP.id)) {
-                FabricNetwork.send(handler, new AudioStopS2C(companion, generation));
+                    && remote() && ServerNetwork.canSend(handler, Channel.AUDIO_STOP)) {
+                ServerNetwork.send(handler, new AudioStopS2C(companion, generation));
             }
         }
 
         void advertise() {
-            if (!ServerPlayNetworking.canSend(handler, Channel.HELLO_S2C.id)) return;
+            if (!ServerNetwork.canSend(handler, Channel.HELLO_S2C)) return;
             boolean input = allowed();
             boolean playback = host != null && host.playbackEnabled() && remote()
-                    && ServerPlayNetworking.canSend(handler, Channel.AUDIO_START.id)
-                    && ServerPlayNetworking.canSend(handler, Channel.AUDIO_CHUNK.id)
-                    && ServerPlayNetworking.canSend(handler, Channel.AUDIO_END.id)
-                    && ServerPlayNetworking.canSend(handler, Channel.AUDIO_STOP.id);
+                    && ServerNetwork.canSend(handler, Channel.AUDIO_START)
+                    && ServerNetwork.canSend(handler, Channel.AUDIO_CHUNK)
+                    && ServerNetwork.canSend(handler, Channel.AUDIO_END)
+                    && ServerNetwork.canSend(handler, Channel.AUDIO_STOP);
             if (hello != null && hello.voiceInputAllowed() == input && hello.voicePlaybackEnabled() == playback) return;
             if (!playback) downlink.disconnect();
             if (!input) cancel(DISABLED);
             hello = new HelloS2C(PROTOCOL_VERSION, session, input, playback);
-            FabricNetwork.send(handler, hello);
+            ServerNetwork.send(handler, hello);
         }
 
         void cancel(String reason) {
@@ -276,8 +272,8 @@ final class SharedNetworking implements AutoCloseable {
         }
 
         void transcript(TranscriptS2C packet) {
-            if (capabilities != null && ServerPlayNetworking.canSend(handler, Channel.TRANSCRIPT.id)) {
-                FabricNetwork.send(handler, packet);
+            if (capabilities != null && ServerNetwork.canSend(handler, Channel.TRANSCRIPT)) {
+                ServerNetwork.send(handler, packet);
             }
         }
 

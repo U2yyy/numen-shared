@@ -19,7 +19,6 @@ import io.github.u2yyy.numenshared.core.InputCoalescer.Source;
 import io.github.u2yyy.numenshared.core.PartyPrompts;
 import io.github.u2yyy.numenshared.core.SentenceSplitter;
 import io.github.u2yyy.numenshared.core.SerialTtsEngine.Priority;
-import net.fabricmc.fabric.api.entity.FakePlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -117,7 +116,7 @@ final class NativePartyHost implements AutoCloseable, SharedNetworking.Host {
     }
 
     static boolean realPlayer(ServerPlayer player) {
-        return !(player instanceof NumenPlayer) && !(player instanceof FakePlayer);
+        return !(player instanceof NumenPlayer) && !Platform.isFakePlayer(player);
     }
 
     void chat(ServerPlayer player, String text) {

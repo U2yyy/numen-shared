@@ -1,6 +1,6 @@
 package io.github.u2yyy.numenshared.client;
 
-import io.github.u2yyy.numenshared.FabricNetwork;
+import io.github.u2yyy.numenshared.ServerNetwork;
 import io.github.u2yyy.numenshared.SharedPackets.Channel;
 import io.github.u2yyy.numenshared.SharedPackets.Packet;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -24,6 +24,6 @@ final class ClientNetwork {
     }
 
     static void send(Packet packet) {
-        ClientPlayNetworking.send(packet.channel().id, FabricNetwork.encode(packet));
+        ClientPlayNetworking.send(packet.channel().id, ServerNetwork.encode(packet));
     }
 }

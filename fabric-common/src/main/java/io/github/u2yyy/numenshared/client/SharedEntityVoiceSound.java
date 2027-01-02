@@ -15,7 +15,7 @@ import java.nio.ByteBuffer;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
-final class SharedEntityVoiceSound extends AbstractTickableSoundInstance implements VoicePcmSource {
+class SharedEntityVoiceSound extends AbstractTickableSoundInstance implements VoicePcmSource {
     private static final SoundEvent VOICE = SoundEvent.createVariableRangeEvent(
             ResourceLocation.tryParse("numen_shared:companion_voice"));
     private final UUID companion;

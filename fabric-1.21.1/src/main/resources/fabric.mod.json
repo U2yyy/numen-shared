@@ -14,8 +14,8 @@
   "icon": "assets/numen_shared/icon.png",
   "environment": "*",
   "entrypoints": {
-    "main": ["io.github.u2yyy.numenshared.NumenShared"],
-    "client": ["io.github.u2yyy.numenshared.client.SharedVoiceClient"]
+    "main": ["io.github.u2yyy.numenshared.Platform"],
+    "client": ["io.github.u2yyy.numenshared.client.ClientPlatform"]
   },
   "mixins": ["numen_shared.mixins.json"],
   "depends": {

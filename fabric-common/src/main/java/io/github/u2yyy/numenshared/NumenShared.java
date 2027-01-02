@@ -11,16 +11,12 @@ import com.dwinovo.numen.api.skin.SkinProfile;
 import com.dwinovo.numen.api.store.StoreException;
 import com.google.gson.JsonParseException;
 import io.github.u2yyy.numenshared.core.ConfigLoader;
-import net.fabricmc.api.ModInitializer;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -33,7 +29,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 
-public final class NumenShared implements ModInitializer {
+public final class NumenShared {
     public static final String ID = "numen_shared";
     static final Logger LOG = LoggerFactory.getLogger(ID);
     private static boolean enabled;
@@ -50,13 +46,13 @@ public final class NumenShared implements ModInitializer {
         return true;
     }
 
-    @Override public void onInitialize() {
-        if (!NumenPlugins.admit(PluginRoster.Source.JAR, ID, "numen")) return;
-        // Fabric callbacks live until process exit, so plugin changes require a restart.
+    boolean initialize() {
+        if (!NumenPlugins.admit(PluginRoster.Source.JAR, ID, "numen")) return false;
+        // Loader callbacks live until process exit, so plugin changes require a restart.
         NumenPlugins.register(ID, PluginRoster.Unloading.NEEDS_RESTART, numen -> {
             numen.companionOption(ShareMode.OPTION);
             numen.registerEventType("teammate_hurt", false);
-            network.register();
+            Platform.register(this, network);
             enabled = true;
             var root = Commands.literal("shared");
             root.then(Commands.literal("status").executes(ctx -> command(ctx.getSource(), "status")));
@@ -87,40 +83,46 @@ public final class NumenShared implements ModInitializer {
                     server = s;
                 }
             });
-            ServerTickEvents.START_SERVER_TICK.register(s -> {
-                if (s == server && party != null) party.startTick();
-            });
-            ServerTickEvents.END_SERVER_TICK.register(s -> {
-                if (s != server) return;
-                if (nativeHost != null) nativeHost.tick();
-                else if (party != null) party.tick();
-                network.tick();
-            });
-            ServerPlayConnectionEvents.JOIN.register((handler, sender, s) -> {
-                if (s != server) return;
-                network.join(handler);
-                if (party != null) party.join(handler.getPlayer());
-            });
-            // Fabric 1.20.1 can report channelInactive on Netty before onDisconnected.
-            ServerPlayConnectionEvents.DISCONNECT.register((handler, s) -> s.execute(() -> {
-                if (s != server || !network.disconnect(handler)) return;
-                if (nativeHost != null) nativeHost.leave(handler.getPlayer());
-                else if (party != null) party.leave(handler.getPlayer());
-            }));
-            ServerMessageEvents.CHAT_MESSAGE.register((message, player, params) -> {
-                if (nativeHost != null) nativeHost.chat(player, message.signedContent());
-                else if (party != null) party.receive(player, message.signedContent());
-            });
-            ServerLifecycleEvents.SERVER_STOPPING.register(s -> {
-                if (s != server) return;
-                if (nativeHost != null) nativeHost.close();
-                nativeHost = null;
-                if (party != null) party.close();
-                network.close();
-                party = null;
-                server = null;
-            });
         });
+        return enabled;
+    }
+
+    void startTick(MinecraftServer s) {
+        if (s == server && party != null) party.startTick();
+    }
+
+    void endTick(MinecraftServer s) {
+        if (s != server) return;
+        if (nativeHost != null) nativeHost.tick();
+        else if (party != null) party.tick();
+        network.tick();
+    }
+
+    void join(ServerGamePacketListenerImpl handler, MinecraftServer s) {
+        if (s != server) return;
+        network.join(handler);
+        if (party != null) party.join(handler.getPlayer());
+    }
+
+    void disconnect(ServerGamePacketListenerImpl handler, MinecraftServer s) {
+        if (s != server || !network.disconnect(handler)) return;
+        if (nativeHost != null) nativeHost.leave(handler.getPlayer());
+        else if (party != null) party.leave(handler.getPlayer());
+    }
+
+    void chat(ServerPlayer player, String text) {
+        if (nativeHost != null) nativeHost.chat(player, text);
+        else if (party != null) party.receive(player, text);
+    }
+
+    void stop(MinecraftServer s) {
+        if (s != server) return;
+        if (nativeHost != null) nativeHost.close();
+        nativeHost = null;
+        if (party != null) party.close();
+        network.close();
+        party = null;
+        server = null;
     }
 
     private void interrupted(UUID id) {
@@ -134,7 +136,7 @@ public final class NumenShared implements ModInitializer {
     }
 
     private void load(boolean initialize) {
-        Path dir = FabricLoader.getInstance().getConfigDir().resolve(ID);
+        Path dir = Platform.configDir().resolve(ID);
         Party next;
         try {
             var loaded = initialize ? ConfigLoader.initialize(dir) : ConfigLoader.load(dir, System.getenv());

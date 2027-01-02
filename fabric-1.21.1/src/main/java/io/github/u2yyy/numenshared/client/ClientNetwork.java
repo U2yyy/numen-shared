@@ -1,6 +1,6 @@
 package io.github.u2yyy.numenshared.client;
 
-import io.github.u2yyy.numenshared.FabricNetwork;
+import io.github.u2yyy.numenshared.ServerNetwork;
 import io.github.u2yyy.numenshared.SharedPackets.Channel;
 import io.github.u2yyy.numenshared.SharedPackets.Packet;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -12,7 +12,7 @@ final class ClientNetwork {
     static void register(SharedVoiceClient voice) {
         for (Channel channel : Channel.values()) {
             if (!channel.clientbound) continue;
-            boolean registered = ClientPlayNetworking.registerGlobalReceiver(FabricNetwork.type(channel), (payload, context) -> {
+            boolean registered = ClientPlayNetworking.registerGlobalReceiver(ServerNetwork.type(channel), (payload, context) -> {
                 if (context.client().getConnection() != null && ClientPlayNetworking.getSender() == context.responseSender()) {
                     voice.receive(payload.packet());
                 }
@@ -23,6 +23,6 @@ final class ClientNetwork {
     }
 
     static void send(Packet packet) {
-        ClientPlayNetworking.send(new FabricNetwork.Payload(packet));
+        ClientPlayNetworking.send(new ServerNetwork.Payload(packet));
     }
 }

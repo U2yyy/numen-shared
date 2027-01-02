@@ -10,11 +10,6 @@ import com.dwinovo.numen.api.client.stt.VoiceInputController;
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.u2yyy.numenshared.NumenShared;
 import io.github.u2yyy.numenshared.SharedPackets.*;
-import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.Util;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -26,27 +21,22 @@ import java.util.Arrays;
 
 import static io.github.u2yyy.numenshared.core.SharedProtocol.*;
 
-public final class SharedVoiceClient implements ClientModInitializer {
-    private KeyMapping key;
+final class SharedVoiceClient {
+    private final KeyMapping key = new KeyMapping("key.numen_shared.push_to_talk",
+            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_B, "key.categories.numen_shared");
     private HelloS2C hello;
     private boolean answered, wasDown, capturing;
     private int sequence;
     private Take active;
     private SharedVoiceHud hud;
 
-    @Override public void onInitializeClient() {
-        if (!NumenShared.installHostServices(NativeClientBridge::new)) return;
-        NativeClientBridge.registerTicks();
-        key = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.numen_shared.push_to_talk",
-                InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_B, "key.categories.numen_shared"));
-        ClientNetwork.register(this);
-        ClientTickEvents.END_CLIENT_TICK.register(this::tick);
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, game) -> game.execute(() -> {
-            if (game.getConnection() == null || game.getConnection() == handler) disconnect();
-        }));
+    static boolean install() {
+        return NumenShared.installHostServices(NativeClientBridge::new);
     }
 
-    private void disconnect() {
+    KeyMapping key() { return key; }
+
+    void disconnect() {
         clear();
         SharedVoicePlayer.INSTANCE.clear();
         hello = null;
@@ -66,13 +56,13 @@ public final class SharedVoiceClient implements ClientModInitializer {
     }
 
     private static boolean uploadChannels() {
-        return ClientPlayNetworking.canSend(Channel.START.id) && ClientPlayNetworking.canSend(Channel.CHUNK.id)
-                && ClientPlayNetworking.canSend(Channel.END.id);
+        return ClientPlatform.canSend(Channel.START) && ClientPlatform.canSend(Channel.CHUNK)
+                && ClientPlatform.canSend(Channel.END);
     }
 
     private void answer() {
-        if (hello != null && !answered && ClientPlayNetworking.canSend(Channel.HELLO_C2S.id)) {
-            ClientNetwork.send(new HelloC2S(PROTOCOL_VERSION, true, true));
+        if (hello != null && !answered && ClientPlatform.canSend(Channel.HELLO_C2S)) {
+            ClientPlatform.send(new HelloC2S(PROTOCOL_VERSION, true, true));
             answered = true;
         }
     }
@@ -123,7 +113,8 @@ public final class SharedVoiceClient implements ClientModInitializer {
         TalkHint.flash(I18n.get("numen_shared.voice." + reason), 3000);
     }
 
-    private void tick(Minecraft game) {
+    void tick(Minecraft game) {
+        NativeClientBridge.tickActive(game);
         SharedVoicePlayer.INSTANCE.tick(game);
         if (game.player == null) return;
         answer();
@@ -162,7 +153,7 @@ public final class SharedVoiceClient implements ClientModInitializer {
             capturing = true;
             active = take;
             hud = new SharedVoiceHud(game.player.getUUID());
-            ClientNetwork.send(new VoiceStartC2S(take.session, take.id));
+            ClientPlatform.send(new VoiceStartC2S(take.session, take.id));
         }
     }
 
@@ -192,7 +183,7 @@ public final class SharedVoiceClient implements ClientModInitializer {
             // A read already in progress at release belongs to this take and precedes onDone.
             if (active != this || bytes == MAX_RECORDING_BYTES || !uploadChannels()) return;
             int n = Math.min(pcm.length, MAX_RECORDING_BYTES - bytes);
-            ClientNetwork.send(new VoiceChunkC2S(session, id, seq++, n == pcm.length ? pcm : Arrays.copyOf(pcm, n)));
+            ClientPlatform.send(new VoiceChunkC2S(session, id, seq++, n == pcm.length ? pcm : Arrays.copyOf(pcm, n)));
             bytes += n;
             if (bytes == MAX_RECORDING_BYTES) stop();
         }
@@ -206,7 +197,7 @@ public final class SharedVoiceClient implements ClientModInitializer {
                 hint("unavailable");
                 return;
             }
-            ClientNetwork.send(new VoiceEndC2S(session, id, !problem.isEmpty()));
+            ClientPlatform.send(new VoiceEndC2S(session, id, !problem.isEmpty()));
             if (!problem.isEmpty()) {
                 clear();
                 hint(problem);

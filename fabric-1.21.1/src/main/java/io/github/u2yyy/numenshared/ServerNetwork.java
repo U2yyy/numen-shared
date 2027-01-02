@@ -12,10 +12,10 @@ import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import java.util.EnumMap;
 import java.util.function.BiConsumer;
 
-public final class FabricNetwork {
+public final class ServerNetwork {
     private static final EnumMap<Channel, CustomPacketPayload.Type<Payload>> TYPES = new EnumMap<>(Channel.class);
 
-    private FabricNetwork() {}
+    private ServerNetwork() {}
 
     public record Payload(Packet packet) implements CustomPacketPayload {
         @Override public Type<Payload> type() { return TYPES.get(packet.channel()); }
@@ -38,6 +38,10 @@ public final class FabricNetwork {
                 if (!registered) throw new IllegalStateException("Duplicate C2S receiver: " + channel.id);
             }
         }
+    }
+
+    static boolean canSend(ServerGamePacketListenerImpl handler, Channel channel) {
+        return ServerPlayNetworking.canSend(handler, channel.id);
     }
 
     static void send(ServerGamePacketListenerImpl handler, Packet packet) {

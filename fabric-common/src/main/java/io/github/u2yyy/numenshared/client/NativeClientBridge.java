@@ -21,7 +21,6 @@ import com.dwinovo.numen.api.sdk.EntityLabel;
 import io.github.u2yyy.numenshared.HostServices;
 import io.github.u2yyy.numenshared.core.PcmAudioOps;
 import io.github.u2yyy.numenshared.core.SharedProtocol;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.server.MinecraftServer;
 
@@ -72,11 +71,9 @@ public final class NativeClientBridge implements HostServices {
         active = this;
     }
 
-    public static void registerTicks() {
-        ClientTickEvents.END_CLIENT_TICK.register(game -> {
-            NativeClientBridge bridge = active;
-            if (bridge != null && game.getSingleplayerServer() == bridge.server) bridge.tick();
-        });
+    static void tickActive(Minecraft game) {
+        NativeClientBridge bridge = active;
+        if (bridge != null && game.getSingleplayerServer() == bridge.server) bridge.tick();
     }
 
     public void ensureAttached(UUID id, Runnable started, Runnable ended, Consumer<String> delta, Consumer<String> reply,

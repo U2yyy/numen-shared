@@ -4,7 +4,7 @@
 
 # Numen Shared
 
-[English](README_EN.md) · **简体中文** · 1.0.0-beta.2 · Fabric 1.20.1 / 1.21.1 · Numen 0.1.8-beta · MIT
+[English](README_EN.md) · **简体中文** · 1.0.0-beta.3 · Fabric / Forge 1.20.1 · Fabric / NeoForge 1.21.1 · Numen 0.1.8-beta · MIT
 
 </div>
 
@@ -31,13 +31,17 @@
 
 ## 安装
 
-1. 双方安装 Fabric Loader `>=0.18.1`、对应版本的 Fabric API 和 Numen `0.1.8-beta`。Minecraft 1.20.1 用 Java 17，1.21.1 用 Java 21。
+1. 双方安装对应加载器和 Numen `0.1.8-beta`：
+   - **Fabric 1.20.1 / 1.21.1**：Fabric Loader `>=0.18.1` + 对应版本 Fabric API；
+   - **Forge 1.20.1**：Forge `>=47`（Java 17）；
+   - **NeoForge 1.21.1**：NeoForge `>=21.1`（Java 21）。
+   Minecraft 1.20.1 使用 Java 17，1.21.1 使用 Java 21。
 2. 把对应版本的 Numen Shared jar 放入房主或独立服的 `mods/` 并重启。要使用语音的好友也安装扩展，无需填写 Key。
 3. 语音复用 Minecraft 原版 TCP 连接，无需额外语音模组或 UDP 隧道。FRP 只需转发当前游戏的 TCP 端口。协议不匹配时回到公屏文字。
 
 ### 整合包兼容
 
-Homestead 1.20.1 请使用 Fabric 1.20.1 版。为避开 Xaero 小地图初始化期间的崩溃，独立服务端的首次自动召唤推迟到服务器第一个 tick。与 Sound Physics Remastered 同用时，若近处能听见、隔墙听不清，先在同维度无遮挡处对比，再检查客户端的声音遮挡设置。
+Homestead 1.20.1 请使用 Fabric 1.20.1 版；Forge 1.20.1 整合包请使用 Forge 1.20.1 版；NeoForge 1.21.1 请使用 NeoForge 1.21.1 版。为避开 Xaero 小地图初始化期间的崩溃，独立服务端的首次自动召唤推迟到服务器第一个 tick。与 Sound Physics Remastered 同用时，若近处能听见、隔墙听不清，先在同维度无遮挡处对比，再检查客户端的声音遮挡设置。
 
 ## 独立服务端无头模式
 
@@ -87,7 +91,7 @@ Dedicated Server 自动启用独立大脑，虚拟主人由 `NumenBrainBridge` �
 用 JDK 21 启动 Gradle，安装 JDK 17。需要时设置 `JAVA_HOME`、`JDK17_HOME` 和 `JDK21_HOME`。依赖来自 Maven Central、Fabric 和 [numen-maven](https://github.com/Dwinovo/numen-maven)。
 
 ```sh
-./gradlew clean :core:test :fabric-1.20.1:build :fabric-1.21.1:build
+./gradlew clean :core:test :fabric-1.20.1:check :fabric-1.21.1:check :forge-1.20.1:check :neoforge-1.21.1:check
 ```
 
-`core` 是 Java 17，HTTP 单测只使用 JDK 回环服务器，需要本地端口绑定权限。两个 Fabric 工程共编 `fabric-common`，使用 Mojang 映射、Loom 1.14.10 和 Numen 0.1.8-beta。Numen 仅供编译。构建会校验字节码和打包内容。每个 `fabric-<游戏版本>/build/libs/` 下只有一个含核心类的 remap jar。大脑桥接使用 Numen 内部座席接口，升级 Numen 后需复测召唤、工具调用和打断。
+`core` 是 Java 17，HTTP 单测只使用 JDK 回环服务器，需要本地端口绑定权限。四个加载器模块共编 `fabric-common`（Fabric 使用 Loom 1.14.10，Forge 1.20.1 使用 ModDev LegacyForge 2.0.141 自动 SRG 重混淆，NeoForge 1.21.1 使用 ModDev 2.0.141），Numen 0.1.8-beta 仅供编译。构建会校验字节码版本、`pack.mcmeta`、`MixinConfigs` 和打包内容。每个 `<loader>-<游戏版本>/build/libs/` 下只有一个含核心类的成品 jar。大脑桥接使用 Numen 内部座席接口，升级 Numen 后需复测召唤、工具调用和打断。
